@@ -1,0 +1,47 @@
+name: build
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Unzip project
+        run: |
+          mkdir -p _project
+          unzip -o pcbuild-mod.zip -d _project
+          DIR=$(dirname "$(find _project -name build.gradle -not -path '*/build/*' | head -n 1)")
+          echo "PROJECT_DIR=$DIR" >> "$GITHUB_ENV"
+
+      - name: Prepare Sable libs
+        run: |
+          SABLE_JAR=$(ls ./*sable*.jar 2>/dev/null | head -n 1)
+          if [ -z "$SABLE_JAR" ]; then
+            echo "Положи jar Sable (sable-neoforge-1.21.1-*.jar) в корень репозитория"
+            exit 1
+          fi
+          mkdir -p "$PROJECT_DIR/libs/jarjar"
+          cp "$SABLE_JAR" "$PROJECT_DIR/libs/"
+          unzip -j -o "$SABLE_JAR" 'META-INF/jarjar/*.jar' -d "$PROJECT_DIR/libs/jarjar"
+          ls -la "$PROJECT_DIR/libs" "$PROJECT_DIR/libs/jarjar"
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: 8.10.2
+
+      - name: Build jar
+        working-directory: ${{ env.PROJECT_DIR }}
+        run: gradle build --no-daemon
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pcbuild-jar
+          path: ${{ env.PROJECT_DIR }}/build/libs/*.jar
